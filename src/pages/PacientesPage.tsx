@@ -1,15 +1,19 @@
 import * as React from "react"
-import { Link } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 import {
   AlertCircle,
   ArrowUpRight,
   Calendar,
+  CheckCircle2,
+  Pencil,
   Plus,
   Search,
   Target,
+  Trash2,
   Users,
 } from "lucide-react"
 import { AppLayout } from "@/components/AppLayout"
+import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -48,12 +52,26 @@ function formatObjetivo(paciente: Paciente): string {
 
 export function PacientesPage() {
   const { user } = useAuth()
+  const location = useLocation()
   const [pacientes, setPacientes] = React.useState<Paciente[]>([])
   const [ultimaConsultaPorPaciente, setUltimaConsultaPorPaciente] =
     React.useState<Record<string, string>>({})
   const [busca, setBusca] = React.useState("")
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+
+  const [pacienteToDelete, setPacienteToDelete] =
+    React.useState<Paciente | null>(null)
+  const [deleting, setDeleting] = React.useState(false)
+  const [deleteError, setDeleteError] = React.useState<string | null>(null)
+  const [successMsg, setSuccessMsg] = React.useState<string | null>(() => {
+    const deletedName = (
+      location.state as { deletedPatientName?: string } | null
+    )?.deletedPatientName
+    return deletedName
+      ? `Paciente "${deletedName}" apagado com sucesso.`
+      : null
+  })
 
   React.useEffect(() => {
     async function loadPacientes() {
@@ -110,6 +128,41 @@ export function PacientesPage() {
     loadPacientes()
   }, [user?.id])
 
+  const handleConfirmDelete = async () => {
+    if (!pacienteToDelete || !user?.id) return
+    setDeleting(true)
+    setDeleteError(null)
+
+    try {
+      const { error: delError } = await neonClient
+        .from("pacientes")
+        .delete()
+        .eq("id", pacienteToDelete.id)
+        .eq("nutricionista_id", user.id)
+
+      if (delError) {
+        throw new Error(delError.message)
+      }
+
+      const deletedName = pacienteToDelete.nome
+      setPacientes((prev) => prev.filter((p) => p.id !== pacienteToDelete.id))
+      setUltimaConsultaPorPaciente((prev) => {
+        const next = { ...prev }
+        delete next[pacienteToDelete.id]
+        return next
+      })
+      setPacienteToDelete(null)
+      setSuccessMsg(`Paciente "${deletedName}" apagado com sucesso.`)
+    } catch (err) {
+      console.error("Erro ao apagar paciente:", err)
+      setDeleteError(
+        "Não foi possível apagar o paciente. Tente novamente em instantes."
+      )
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const filtrados = pacientes.filter((p) =>
     p.nome.toLowerCase().includes(busca.trim().toLowerCase())
   )
@@ -133,6 +186,22 @@ export function PacientesPage() {
       actions={headerActions}
     >
       <div className="space-y-6">
+        {successMsg && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-5 py-4 text-sm font-bold text-emerald-900 shadow-sm">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+              <span>{successMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessMsg(null)}
+              className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
         {error && (
           <div className="flex items-center gap-3 rounded-2xl border-2 border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-700">
             <AlertCircle className="h-5 w-5 shrink-0" />
@@ -172,8 +241,8 @@ export function PacientesPage() {
               Pacientes Cadastrados
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Clique em qualquer paciente da lista para visualizar o perfil
-              completo.
+              Clique em qualquer paciente para abrir o perfil, editar dados ou
+              gerenciar o cadastro.
             </CardDescription>
           </CardHeader>
 
@@ -224,46 +293,72 @@ export function PacientesPage() {
                   const ultimaData = ultimaConsultaPorPaciente[paciente.id]
 
                   return (
-                    <li key={paciente.id}>
+                    <li
+                      key={paciente.id}
+                      className="group flex flex-col gap-4 rounded-2xl border-2 border-emerald-100 bg-emerald-50/20 p-4 transition-all hover:border-emerald-300 hover:bg-emerald-50/60 hover:shadow-sm lg:flex-row lg:items-center lg:justify-between"
+                    >
                       <Link
                         to={`/pacientes/${paciente.id}`}
-                        className="group flex flex-col gap-4 rounded-2xl border-2 border-emerald-100 bg-emerald-50/20 p-4 transition-all hover:border-emerald-300 hover:bg-emerald-50/70 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-1 items-start sm:items-center gap-4 min-w-0"
                       >
-                        <div className="flex items-start sm:items-center gap-4 min-w-0">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-emerald-200 bg-emerald-100 font-display text-sm font-bold text-emerald-800">
-                            {initials || "P"}
-                          </div>
-                          <div className="min-w-0 space-y-1.5">
-                            <p className="truncate text-base font-bold text-slate-900 group-hover:text-emerald-700">
-                              {paciente.nome}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
-                              <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
-                                <Target className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                <span className="truncate max-w-md">
-                                  {formatObjetivo(paciente)}
-                                </span>
-                              </span>
-                              <span className="inline-flex items-center gap-1.5 text-slate-500">
-                                <Calendar className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                                <span>
-                                  Última consulta:{" "}
-                                  <strong className="font-semibold text-slate-700">
-                                    {formatDateBR(ultimaData)}
-                                  </strong>
-                                </span>
-                              </span>
-                            </div>
-                          </div>
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-emerald-200 bg-emerald-100 font-display text-sm font-bold text-emerald-800">
+                          {initials || "P"}
                         </div>
-
-                        <div className="flex items-center justify-end shrink-0">
-                          <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-200 bg-white px-3.5 py-2 text-xs font-bold text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 transition-colors">
-                            Ver perfil
-                            <ArrowUpRight className="h-4 w-4" />
-                          </span>
+                        <div className="min-w-0 space-y-1.5">
+                          <p className="truncate text-base font-bold text-slate-900 group-hover:text-emerald-700">
+                            {paciente.nome}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800">
+                              <Target className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                              <span className="truncate max-w-md">
+                                {formatObjetivo(paciente)}
+                              </span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-slate-500">
+                              <Calendar className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                              <span>
+                                Última consulta:{" "}
+                                <strong className="font-semibold text-slate-700">
+                                  {formatDateBR(ultimaData)}
+                                </strong>
+                              </span>
+                            </span>
+                          </div>
                         </div>
                       </Link>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                        <Link
+                          to={`/pacientes/${paciente.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 transition-colors"
+                        >
+                          Ver perfil
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+
+                        <Link
+                          to={`/pacientes/${paciente.id}?editar=1`}
+                          className="inline-flex items-center gap-1.5 rounded-xl border-2 border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                          title={`Editar ${paciente.nome}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-emerald-600" />
+                          Editar
+                        </Link>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null)
+                            setPacienteToDelete(paciente)
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border-2 border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-600 hover:text-white hover:border-red-600 transition-colors cursor-pointer"
+                          title={`Apagar ${paciente.nome}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Apagar
+                        </button>
+                      </div>
                     </li>
                   )
                 })}
@@ -272,6 +367,23 @@ export function PacientesPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Modal de confirmação para apagar paciente */}
+      <ConfirmDeleteModal
+        open={Boolean(pacienteToDelete)}
+        title="Apagar paciente?"
+        description={`Tem certeza que deseja apagar "${pacienteToDelete?.nome ?? ""}"? Todos os dados cadastrais, histórico de consultas e planos alimentares deste paciente serão removidos permanentemente.`}
+        confirmLabel="Sim, apagar paciente"
+        loading={deleting}
+        errorMsg={deleteError}
+        onClose={() => {
+          if (!deleting) {
+            setPacienteToDelete(null)
+            setDeleteError(null)
+          }
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </AppLayout>
   )
 }
