@@ -32,6 +32,18 @@ function translateAuthError(message?: string, code?: string): string {
   const normalized = `${code ?? ""} ${message ?? ""}`.toLowerCase()
 
   if (
+    normalized.includes("invalid origin") ||
+    normalized.includes("invalid_origin") ||
+    normalized.includes("untrusted origin") ||
+    normalized.includes("origin not allowed") ||
+    normalized.includes("origin")
+  ) {
+    const currentOrigin =
+      typeof window !== "undefined" ? window.location.origin : ""
+    return `Domínio não autorizado no Neon Auth (${currentOrigin}). Adicione esta URL nos "Trusted Domains" do Neon Auth.`
+  }
+
+  if (
     normalized.includes("invalid email or password") ||
     normalized.includes("invalid_email_or_password") ||
     normalized.includes("invalid credentials") ||
@@ -50,19 +62,32 @@ function translateAuthError(message?: string, code?: string): string {
     return "Já existe uma conta cadastrada com este e-mail. Tente fazer login."
   }
 
-  if (normalized.includes("password") && normalized.includes("short")) {
-    return "A senha informada é muito curta. Utilize no mínimo 9 caracteres."
+  if (
+    normalized.includes("password") &&
+    (normalized.includes("short") ||
+      normalized.includes("min") ||
+      normalized.includes("weak") ||
+      normalized.includes("length"))
+  ) {
+    return "A senha não atende aos requisitos mínimos. Utilize no mínimo 9 caracteres."
   }
 
-  if (normalized.includes("invalid email")) {
+  if (normalized.includes("invalid email") || normalized.includes("invalid_email")) {
     return "O formato do e-mail informado é inválido."
   }
 
-  if (normalized.includes("network") || normalized.includes("fetch")) {
-    return "Erro de conexão com o servidor. Verifique sua internet e tente novamente."
+  if (normalized.includes("too many") || normalized.includes("rate limit")) {
+    return "Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente."
   }
 
-  return "Não foi possível realizar a operação. Verifique suas credenciais e tente novamente."
+  if (normalized.includes("network") || normalized.includes("fetch")) {
+    return "Erro de conexão com o servidor de autenticação. Verifique sua internet e as variáveis VITE_NEON_AUTH_URL."
+  }
+
+  const detail = [code, message].filter(Boolean).join(" — ")
+  return detail
+    ? `Não foi possível realizar a operação (${detail}).`
+    : "Não foi possível realizar a operação. Verifique suas credenciais e tente novamente."
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {

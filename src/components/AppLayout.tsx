@@ -78,16 +78,25 @@ export function AppLayout({
         />
       )}
 
-      {/* Fixed Sidebar */}
+      {/* Fixed Sidebar — no mobile abre da direita para a esquerda (alinhado ao botão); no desktop fixo à esquerda */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r-2 border-emerald-200/80 bg-white shadow-lg shadow-emerald-950/5 transition-transform duration-200 lg:translate-x-0",
-          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 right-0 left-auto z-50 flex w-72 max-w-[85vw] flex-col border-l-2 border-emerald-200/80 bg-white shadow-xl shadow-emerald-950/10 transition-transform duration-300 ease-out lg:left-0 lg:right-auto lg:border-l-0 lg:border-r-2 lg:shadow-lg lg:shadow-emerald-950/5 lg:translate-x-0",
+          mobileMenuOpen ? "translate-x-0" : "translate-x-full"
         )}
       >
         {/* Top Logo Header */}
-        <div className="flex h-22 items-center border-b-2 border-emerald-100 px-6">
+        <div className="flex h-22 items-center justify-between border-b-2 border-emerald-100 px-6">
           <BrandLogo size="md" label="Nutri takayasu" showSubtitle />
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Fechar menu"
+            className="lg:hidden rounded-xl text-slate-500 hover:bg-emerald-50 hover:text-emerald-800"
+          >
+            <X className="h-5 w-5" />
+          </Button>
         </div>
 
         {/* Navigation Links */}
